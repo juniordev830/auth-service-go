@@ -47,7 +47,7 @@ flowchart TD
         middleware("Papéis e cache<br/>middleware.go")
         header("Cabeçalho HTTP<br/>http_authorization.go")
         bearer("Valor Bearer<br/>authorization.go")
-        jwt("Emissão e validação<br/>main.go")
+        jwt("Emissão e validação estrita<br/>main.go · jwt_object.go")
         result("Claim verificada / 401 / 403")
         caller -->|protege| middleware
         middleware -->|verifica| header
@@ -87,3 +87,7 @@ O projeto não implementa login, cadastro, banco de usuários, revogação, reno
 Veja o [guia de validação](docs/GUIA_DE_VALIDACAO.md) e o [mapa de engenharia reversa](docs/ENGENHARIA_REVERSA.md).
 
 Mantido por [João Junior](https://github.com/juniordev830).
+
+## Candidato interno
+
+O [guia do candidato 0.1.1](docs/CANDIDATO.md) documenta o pacote de fontes reproduzível, execução independente e medição local. O JWT desta demonstração exige exatamente os membros esperados, sem duplicatas, variantes de caixa ou parâmetros de cabeçalho desconhecidos. A licença autoral continua indefinida; não é uma distribuição comercial.
