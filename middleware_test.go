@@ -147,25 +147,59 @@ func TestUnauthenticatedContextDoesNotClaimVerification(t *testing.T) {
 	}
 }
 
-
 func TestVerifiedClaimNilContextNeverAuthenticates(t *testing.T) {
-    claim, ok := VerifiedClaim(nil)
-    if ok || claim.UserID != "" {
-        t.Fatalf("nil context must never supply verified identity: %+v %v", claim, ok)
-    }
+	claim, ok := VerifiedClaim(nil)
+	if ok || claim.UserID != "" {
+		t.Fatalf("nil context must never supply verified identity: %+v %v", claim, ok)
+	}
 }
 
 func TestFailedAuthorizationResponsesCannotBeCached(t *testing.T) {
-    token := signedJWT(t, "demo-user", "user")
-    for name, response := range map[string]*httptest.ResponseRecorder{
-        "missing": serveAuth(t, wrapForTest(t, "user")),
-        "forbidden": serveAuth(t, wrapForTest(t, "admin"), "Bearer "+token),
-    } {
-        if response.Header().Get("Cache-Control") != "no-store" {
-            t.Fatalf("%s authentication failure can be cached", name)
-        }
-        if response.Header().Get("X-Content-Type-Options") != "nosniff" {
-            t.Fatalf("%s missing nosniff", name)
-        }
-    }
+	token := signedJWT(t, "demo-user", "user")
+	for name, response := range map[string]*httptest.ResponseRecorder{
+		"missing":   serveAuth(t, wrapForTest(t, "user")),
+		"forbidden": serveAuth(t, wrapForTest(t, "admin"), "Bearer "+token),
+	} {
+		if response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s authentication failure can be cached", name)
+		}
+		if response.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("%s missing nosniff", name)
+		}
+	}
+}
+
+func TestAuthenticatedResponseUsesConservativeCacheDefault(t *testing.T) {
+	for _, role := range []string{"user", "admin"} {
+		t.Run(role, func(t *testing.T) {
+			response := serveAuth(t, wrapForTest(t), "Bearer "+signedJWT(t, "demo-user", role))
+			if response.Code != http.StatusNoContent || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("authenticated response should default to no-store: %d", response.Code)
+			}
+		})
+	}
+}
+
+func TestAuthenticatedCacheDefaultOverHTTP(t *testing.T) {
+	guard, err := NewBearerMiddleware(middlewareTestSecret, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})))
+	defer server.Close()
+	req, err := http.NewRequest(http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+signedJWT(t, "demo-user", "user"))
+	response, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNoContent || response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("authenticated HTTP response lacked conservative defaults")
+	}
 }
