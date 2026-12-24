@@ -122,7 +122,7 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 		return TokenClaim{}, errors.New("malformed JWT header")
 	}
 	var header jwtHeader
-	if err := json.Unmarshal(headerBytes, &header); err != nil || header.Algorithm != "HS256" || header.Type != "JWT" {
+	if err := decodeJWTObject(headerBytes, &header, "alg", "typ"); err != nil || header.Algorithm != "HS256" || header.Type != "JWT" {
 		return TokenClaim{}, errors.New("unsupported JWT header")
 	}
 	signature, err := encoder.DecodeString(parts[2])
@@ -139,7 +139,7 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 		return TokenClaim{}, errors.New("malformed JWT payload")
 	}
 	var payload jwtPayload
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	if err := decodeJWTObject(payloadBytes, &payload, "sub", "role", "exp", "iat", "iss", "aud"); err != nil {
 		return TokenClaim{}, errors.New("malformed JWT payload")
 	}
 	now := time.Now().UTC().Unix()

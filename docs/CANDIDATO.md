@@ -1,0 +1,28 @@
+# Candidato educacional interno 0.1.1
+
+Exemplo local no pacote main, sem dependências externas de execução. Não é
+um serviço comercial, não abre porta nem inclui credenciais reais. Requer a
+versão Go declarada no go.mod. Nenhuma licença autoral está declarada; este
+pacote não concede direito de redistribuição. O compilador, runtime e
+ferramentas de desenvolvimento não são distribuídos.
+
+No clone, com Go e Python 3 já instalados:
+
+```sh
+python3 scripts/package_candidate.py auth-exemplo-0.1.1.zip
+python3 scripts/test_candidate.py
+go test -run '^$' -bench BenchmarkVerifyJWT -benchmem -count 5
+```
+
+A lista explícita de fontes, metadados fixos e manifesto SHA-256 tornam o ZIP
+reproduzível. O destino deve ser novo. O teste gera duas cópias, verifica os
+hashes, extrai e executa a demonstração e o teste HTTP em loopback sem buscar
+dependências. O benchmark mede somente a verificação local de JWT fictício;
+não estima capacidade de produção.
+
+O formato é fechado: apenas os membros documentados, sem nomes repetidos,
+variações de caixa, extensões de cabeçalho ou UTF-8 cru inválido. Não é
+implementação JWT genérica. Para reverter, preserve as fontes da versão
+anterior e recompile; não há banco ou migração. Não volte a aceitar tokens
+ambíguos. A aplicação hospedeira precisa de autenticação, autorização por
+recurso, revogação, TLS e tratamento de segredos próprios antes de produção.
