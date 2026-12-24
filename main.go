@@ -150,7 +150,9 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 		payload.Issuer != jwtIssuer || payload.Audience != jwtAudience ||
 		payload.ExpiresAt <= now || payload.IssuedAt > now+60 ||
 		payload.ExpiresAt <= payload.IssuedAt ||
-		payload.ExpiresAt-payload.IssuedAt > int64(jwtLifetime.Seconds())+60 {
+		// After the expiry ordering check above, unsigned subtraction preserves
+		// the exact nonnegative difference even across the int64 boundaries.
+		uint64(payload.ExpiresAt)-uint64(payload.IssuedAt) > uint64(jwtLifetime/time.Second)+60 {
 		return TokenClaim{}, errors.New("invalid or expired JWT claims")
 	}
 	return TokenClaim{
