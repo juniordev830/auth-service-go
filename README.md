@@ -4,7 +4,7 @@ Projeto educacional para emitir e verificar JWTs HS256 e aplicar papéis a um `h
 
 ## Executar e testar
 
-Use a versão de Go declarada em [go.mod](go.mod) (1.26.11 nesta revisão). Na raiz:
+Use a versão de Go declarada em [go.mod](go.mod) (1.26.12 nesta revisão). Na raiz:
 
 ```bash
 go run .
@@ -13,7 +13,7 @@ go vet ./...
 go build ./...
 ```
 
-O projeto não tem dependências externas no módulo. O [GitHub Actions](.github/workflows/ci.yml) roda os testes, `go vet` e a verificação de dependências conhecidas.
+O projeto não tem dependências externas no módulo. O [GitHub Actions](.github/workflows/ci.yml) usa a versão declarada no módulo, roda os testes com detector de corridas, `go vet`, compilação e `govulncheck` (biblioteca padrão e dependências).
 
 ## Usar em um handler existente
 
@@ -80,7 +80,7 @@ O fluxo representa o uso em um handler já existente, não um servidor incluído
 
 ## Limites
 
-A verificação usa HS256, segredo de pelo menos 32 bytes, emissor/audiência esperados e validação de `sub`, `role`, `iat` e `exp`. O identificador do usuário tem limite de 256 bytes. Não registre tokens nem segredos em logs.
+A verificação usa HS256, segredo de pelo menos 32 bytes, emissor/audiência esperados e validação de `sub`, `role`, `iat` e `exp`. A duração máxima é de 24 horas mais 60 segundos de tolerância; datas assinadas extremas que excedem esse limite são rejeitadas sem overflow de inteiros. O identificador do usuário tem limite de 256 bytes. Não registre tokens nem segredos em logs.
 
 O projeto não implementa login, cadastro, banco de usuários, revogação, renovação de tokens, limitação de requisições, TLS ou autorização por recurso. É um exemplo no pacote `main`, não um serviço pronto para expor nem um pacote importável independente. Antes de publicação, a aplicação hospedeira precisa cuidar desses controles.
 
