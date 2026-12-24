@@ -56,6 +56,10 @@ func NewBearerMiddleware(secret string, allowedRoles ...string) (func(http.Handl
 					return
 				}
 			}
+			// Conservative default for authenticated content; a host handler
+			// may explicitly choose another policy for its own response.
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
 			ctx := context.WithValue(r.Context(), verifiedClaimKey{}, claim)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -68,4 +72,3 @@ func writeUnauthorized(w http.ResponseWriter) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
-

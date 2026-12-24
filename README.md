@@ -33,8 +33,40 @@ Em um handler protegido, use `VerifiedClaim(r.Context())` se a lógica precisar 
 
 - Credencial ausente ou inválida: **401** com `WWW-Authenticate`.
 - Credencial válida sem papel permitido: **403**.
-- Respostas 401/403 incluem `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.
+- O middleware define por padrão, inclusive nas respostas autenticadas, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. Um handler hospedeiro pode substituir explicitamente essa política; mantenha `no-store` em respostas com dados privados.
 - Tokens e segredos não fazem parte das respostas do middleware.
+
+## Mapa de arquitetura
+
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
+
+```mermaid
+flowchart TD
+    subgraph MAPA["Autorização HTTP e JWT"]
+        caller("Handler hospedeiro")
+        middleware("Papéis e cache<br/>middleware.go")
+        header("Cabeçalho HTTP<br/>http_authorization.go")
+        bearer("Valor Bearer<br/>authorization.go")
+        jwt("Emissão e validação<br/>main.go")
+        result("Claim verificada / 401 / 403")
+        caller -->|protege| middleware
+        middleware -->|verifica| header
+        header -->|extrai| bearer
+        bearer -->|valida| jwt
+        jwt ~~~ result
+        middleware -->|decide acesso| result
+    end
+    classDef ui fill:#DCECFB,stroke:#587B9A,color:#172C42
+    classDef rules fill:#DDF2E6,stroke:#498467,color:#193B2C
+    classDef output fill:#FBE8D7,stroke:#A07146,color:#462D1A
+    class caller ui
+    class middleware,header,bearer,jwt rules
+    class result output
+    style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+    linkStyle default stroke:#51466e,stroke-width:2px
+```
+
+O fluxo representa o uso em um handler já existente, não um servidor incluído neste repositório.
 
 ## Mapa do código
 
