@@ -14,11 +14,21 @@ python3 scripts/test_candidate.py
 go test -run '^$' -bench BenchmarkVerifyJWT -benchmem -count 5
 ```
 
-A lista explícita de fontes, metadados fixos e manifesto SHA-256 tornam o ZIP
-reproduzível. O destino deve ser novo. O teste gera duas cópias, verifica os
-hashes, extrai e executa a demonstração e o teste HTTP em loopback sem buscar
-dependências. O benchmark mede somente a verificação local de JWT fictício;
-não estima capacidade de produção.
+A lista explícita de fontes, testes e scripts de empacotamento, metadados
+fixos e manifesto SHA-256 tornam o ZIP reproduzível. O destino deve ser novo
+e é aberto em modo 0600 (ou mais restrito) em POSIX, sem sobrescrever um
+arquivo existente. O empacotador recusa fontes com links simbólicos ou
+múltiplos hard links, inclusive pela inspeção do descritor aberto. Use
+checkout e diretório de destino confiáveis; esta checagem não é um sandbox
+contra mudanças adversariais no caminho. No Windows, as ACLs dependem do
+ambiente.
+
+O teste gera duas cópias, verifica hashes, extrai, reconstrói o ZIP e
+compara os bytes. A demonstração e toda a suíte Go, incluindo HTTP em
+loopback, são executadas na extração sem buscar dependências. Regressões
+Python verificam permissões, destino exclusivo e rejeição de fontes ligadas
+com dados inteiramente fictícios. O benchmark mede somente a verificação
+local de JWT fictício; não estima capacidade de produção.
 
 O formato é fechado: apenas os membros documentados, sem nomes repetidos,
 variações de caixa, extensões de cabeçalho ou UTF-8 cru inválido. Não é
