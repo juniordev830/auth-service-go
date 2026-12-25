@@ -2,6 +2,8 @@
 import argparse
 from hashlib import sha256
 import json
+import os
+import stat
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
@@ -12,6 +14,7 @@ FILES = (
     "http_authorization_test.go", "main_test.go", "middleware_test.go",
     "jwt_object_test.go", "jwt_benchmark_test.go", "docs/CANDIDATO.md",
     "docs/ENGENHARIA_REVERSA.md", "docs/GUIA_DE_VALIDACAO.md",
+    "scripts/package_candidate.py", "scripts/test_candidate.py",
 )
 
 
@@ -21,18 +24,29 @@ def build(destination):
         path = ROOT / name
         if not path.is_file() or path.resolve() != path:
             raise ValueError("candidate requires regular source files")
-        entries[name] = path.read_bytes()
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "rb") as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("candidate requires regular source files with one hard link")
+            entries[name] = source.read()
     entries["MANIFEST.json"] = (json.dumps({
         "version": "0.1.1", "status": "internal-educational-source-candidate",
         "sha256": {name: sha256(data).hexdigest() for name, data in entries.items()},
     }, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    with ZipFile(destination, "x") as archive:
-        for name, data in sorted(entries.items()):
-            info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-            info.create_system = 3
-            info.external_attr = 0o100644 << 16
-            archive.writestr(info, data)
-    return sha256(destination.read_bytes()).hexdigest()
+    # Request private POSIX permissions from creation, without rewriting an
+    # existing archive or following an existing destination symlink.
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(destination, flags, 0o600), "w+b") as output:
+        with ZipFile(output, "w") as archive:
+            for name, data in sorted(entries.items()):
+                info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                info.create_system = 3
+                info.external_attr = 0o100644 << 16
+                archive.writestr(info, data)
+        output.seek(0)
+        return sha256(output.read()).hexdigest()
 
 
 if __name__ == "__main__":

@@ -90,4 +90,4 @@ Mantido por [João Junior](https://github.com/juniordev830).
 
 ## Candidato interno
 
-O [guia do candidato 0.1.1](docs/CANDIDATO.md) documenta o pacote de fontes reproduzível, execução independente e medição local. O JWT desta demonstração exige exatamente os membros esperados, sem duplicatas, variantes de caixa ou parâmetros de cabeçalho desconhecidos. A licença autoral continua indefinida; não é uma distribuição comercial.
+O [guia do candidato 0.1.1](docs/CANDIDATO.md) documenta o pacote de fontes reproduzível, com testes e scripts para reconstruí-lo após extração. A criação do ZIP é exclusiva (modo 0600 em POSIX) e fontes com links simbólicos ou múltiplos hard links são recusadas. A verificação executa toda a suíte Go na extração, sem buscar dependências. O guia também inclui execução independente, medição local e limites da proteção de arquivos. O JWT desta demonstração exige exatamente os membros esperados, sem duplicatas, variantes de caixa ou parâmetros de cabeçalho desconhecidos. A licença autoral continua indefinida; não é uma distribuição comercial.

@@ -10,7 +10,20 @@ Biblioteca educacional de JWT HS256, claims e autorização por função. Não e
 
 ## Validar uma alteração
 
-No diretório raiz, usar os comandos adequados ao ambiente: `go test -race ./...` e `go vet ./...`.
+No diretório raiz, usar os comandos adequados ao ambiente:
+
+```sh
+go test -race ./...
+go vet ./...
+go build ./...
+python3 scripts/test_candidate.py
+```
+
+A verificação do candidato interno testa a criação exclusiva e permissões
+POSIX privadas, recusa de fontes ligadas e preservação dos bytes da
+origem fictícia. A extração limpa contém a suíte Go e os scripts de
+empacotamento; reconstruir o ZIP deve gerar exatamente os mesmos bytes.
+Todos os testes Go são repetidos na extração com o módulo offline.
 
 Registrar o resultado dos testes no PR e conferir se a execução do GitHub Actions corresponde ao commit revisado. Não presumir que a interface ou o serviço é de produção apenas porque o build passou.
 

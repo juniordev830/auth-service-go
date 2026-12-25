@@ -2,16 +2,59 @@
 from hashlib import sha256
 import json
 import os
+import stat
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from zipfile import ZipFile
+from unittest.mock import patch
 
 from package_candidate import FILES, build
 
 
 class CandidateTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions and links")
+    def test_private_archive_and_exclusive_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            before_umask = os.umask(0o022)
+            try:
+                build(output)
+            finally:
+                os.umask(before_umask)
+            self.assertEqual(stat.S_IMODE(output.stat().st_mode) & 0o077, 0)
+            before = output.read_bytes()
+            alias = root / "output-alias.zip"
+            alias.symlink_to(output)
+            with self.assertRaises(FileExistsError):
+                build(alias)
+            self.assertTrue(alias.is_symlink())
+            self.assertEqual(output.read_bytes(), before)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions and links")
+    def test_linked_source_rejected_without_modifying_origin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            checkout.mkdir()
+            private = root / "synthetic.txt"
+            private.write_bytes(b"SYNTHETIC_PRIVATE_FIXTURE")
+            linked = checkout / "README.md"
+            output = root / "candidate.zip"
+            # Real user files are never touched.
+            for create_link in (lambda: linked.symlink_to(private),
+                                lambda: os.link(private, linked)):
+                create_link()
+                with patch("package_candidate.ROOT", checkout), patch("package_candidate.FILES", ("README.md",)):
+                    with self.assertRaises(ValueError):
+                        build(output)
+                self.assertFalse(output.exists())
+                self.assertEqual(private.read_bytes(), b"SYNTHETIC_PRIVATE_FIXTURE")
+                linked.unlink()
+
     def test_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -30,11 +73,19 @@ class CandidateTest(unittest.TestCase):
                 for name, checksum in manifest["sha256"].items():
                     self.assertEqual(sha256(archive.read(name)).hexdigest(), checksum)
                 archive.extractall(clean)
+            rebuilt = root / "rebuilt.zip"
+            subprocess.run([sys.executable, "scripts/package_candidate.py", str(rebuilt)],
+                           cwd=clean, check=True)
+            self.assertEqual(a.read_bytes(), rebuilt.read_bytes())
+            self.assertEqual(
+                {path.name for path in clean.glob("*_test.go")},
+                {path.name for path in Path(__file__).resolve().parents[1].glob("*_test.go")},
+            )
             env = {**os.environ, "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOSUMDB": "off"}
             demo = subprocess.check_output(["go", "run", "."], cwd=clean, env=env, text=True)
             self.assertIn("Auth Service Go: library demo.", demo)
-            subprocess.run(["go", "test", "-run", "TestAuthorizationBoundaryOverHTTP|TestVerifyJWTRejectsAmbiguousJSONObjects",
-                            "-v", "./..."], cwd=clean, env=env, check=True)
+            subprocess.run(["go", "test", "-count=1", "-v", "./..."],
+                           cwd=clean, env=env, check=True)
             print(f"Candidate 2x: {a.stat().st_size} bytes SHA256 {digest}")
 
 
