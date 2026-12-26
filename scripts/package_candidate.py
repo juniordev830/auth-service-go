@@ -19,6 +19,11 @@ FILES = (
 )
 
 
+def source_identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def build(destination):
     entries = {}
     for name in FILES:
@@ -36,6 +41,18 @@ def build(destination):
             data = source.read(MAX_SOURCE_BYTES + 1)
             if len(data) > MAX_SOURCE_BYTES:
                 raise ValueError("candidate source exceeds 2 MiB")
+            # Refuse detectable edits or replacement during the read before
+            # committing bytes to the manifest. This is not an atomic snapshot
+            # of the whole checkout; callers must stop concurrent editing.
+            after = os.fstat(source.fileno())
+            try:
+                named = path.lstat()
+            except OSError as exc:
+                raise ValueError("candidate source changed during read") from exc
+            if (len(data) != info.st_size or path.resolve() != path
+                    or source_identity(info) != source_identity(after)
+                    or source_identity(after) != source_identity(named)):
+                raise ValueError("candidate source changed during read")
             entries[name] = data
     entries["MANIFEST.json"] = (json.dumps({
         "version": "0.1.1", "status": "internal-educational-source-candidate",

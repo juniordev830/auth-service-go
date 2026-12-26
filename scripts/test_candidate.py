@@ -86,6 +86,52 @@ class CandidateTest(unittest.TestCase):
                         build(output)
             self.assertFalse(output.exists())
 
+    @unittest.skipUnless(os.name == "posix", "POSIX source identity")
+    def test_source_changed_during_read_is_rejected(self):
+        for replace in (False, True):
+            with self.subTest(replace=replace), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source = root / "README.md"
+                output = root / "candidate.zip"
+                source.write_bytes(b"first")
+                original_open = os.fdopen
+
+                class ChangingReader:
+                    def __init__(self, stream):
+                        self.stream = stream
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *args):
+                        self.stream.close()
+
+                    def fileno(self):
+                        return self.stream.fileno()
+
+                    def read(self, size):
+                        data = self.stream.read(size)
+                        if replace:
+                            replacement = root / "replacement"
+                            replacement.write_bytes(b"other")
+                            replacement.replace(source)
+                        else:
+                            source.write_bytes(b"other")
+                            # Force a distinct mtime even on coarse filesystems.
+                            info = source.stat()
+                            os.utime(source, ns=(info.st_atime_ns, info.st_mtime_ns + 2000000000))
+                        return data
+
+                def reopen(fd, mode):
+                    return ChangingReader(original_open(fd, mode)) if mode == "rb" else original_open(fd, mode)
+
+                with patch("package_candidate.ROOT", root), patch("package_candidate.FILES", ("README.md",)):
+                    with patch("package_candidate.os.fdopen", side_effect=reopen):
+                        with self.assertRaisesRegex(ValueError, "source changed"):
+                            build(output)
+                self.assertFalse(output.exists())
+                self.assertEqual(source.read_bytes(), b"other")
+
     def test_failed_archive_write_does_not_leave_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
