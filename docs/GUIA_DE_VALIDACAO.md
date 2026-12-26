@@ -21,7 +21,7 @@ python3 scripts/test_candidate.py
 
 A verificação do candidato interno testa a criação exclusiva e permissões
 POSIX privadas, recusa de fontes ligadas e preservação dos bytes da
-origem fictícia. A extração limpa contém a suíte Go e os scripts de
+origem fictícia, limite exato de 2 MiB e tentativa de limpeza de ZIP incompleto. A extração limpa contém a suíte Go e os scripts de
 empacotamento; reconstruir o ZIP deve gerar exatamente os mesmos bytes.
 Todos os testes Go são repetidos na extração com o módulo offline.
 
