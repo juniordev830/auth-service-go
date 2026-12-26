@@ -19,7 +19,11 @@ fixos e manifesto SHA-256 tornam o ZIP reproduzível. O destino deve ser novo
 e é aberto em modo 0600 (ou mais restrito) em POSIX, sem sobrescrever um
 arquivo existente. O empacotador recusa fontes com links simbólicos ou
 múltiplos hard links, inclusive pela inspeção do descritor aberto. Cada fonte tem limite de 2 MiB,
-conferido no descritor e nos bytes lidos, antes de criar o ZIP. Se a gravação
+conferido no descritor e nos bytes lidos, antes de criar o ZIP. Após a leitura,
+compara identidade, modo, links, tamanho e tempos de modificação/alteração
+do descritor e do caminho, recusando alterações detectáveis ou substituição.
+Não é uma captura atômica de todos os arquivos; não edite o checkout durante
+o empacotamento. Se a gravação
 falhar, o script tenta remover somente o arquivo recém-criado, desde que
 continue com a mesma identidade; falhas do sistema de arquivos podem
 impedir a limpeza. Use
