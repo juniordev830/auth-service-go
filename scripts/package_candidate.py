@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
 FILES = (
     "README.md", "go.mod", "main.go", "authorization.go", "http_authorization.go",
     "middleware.go", "jwt_object.go", "authorization_test.go", "claims_bounds_test.go",
@@ -30,7 +31,12 @@ def build(destination):
             info = os.fstat(source.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError("candidate requires regular source files with one hard link")
-            entries[name] = source.read()
+            if info.st_size > MAX_SOURCE_BYTES:
+                raise ValueError("candidate source exceeds 2 MiB")
+            data = source.read(MAX_SOURCE_BYTES + 1)
+            if len(data) > MAX_SOURCE_BYTES:
+                raise ValueError("candidate source exceeds 2 MiB")
+            entries[name] = data
     entries["MANIFEST.json"] = (json.dumps({
         "version": "0.1.1", "status": "internal-educational-source-candidate",
         "sha256": {name: sha256(data).hexdigest() for name, data in entries.items()},
@@ -38,15 +44,29 @@ def build(destination):
     # Request private POSIX permissions from creation, without rewriting an
     # existing archive or following an existing destination symlink.
     flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-    with os.fdopen(os.open(destination, flags, 0o600), "w+b") as output:
-        with ZipFile(output, "w") as archive:
-            for name, data in sorted(entries.items()):
-                info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-                info.create_system = 3
-                info.external_attr = 0o100644 << 16
-                archive.writestr(info, data)
-        output.seek(0)
-        return sha256(output.read()).hexdigest()
+    created = None
+    try:
+        with os.fdopen(os.open(destination, flags, 0o600), "w+b") as output:
+            created = os.fstat(output.fileno())
+            with ZipFile(output, "w") as archive:
+                for name, data in sorted(entries.items()):
+                    info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    archive.writestr(info, data)
+            output.seek(0)
+            digest = sha256(output.read()).hexdigest()
+        return digest
+    except BaseException:
+        # Never remove an existing archive or a different file that has
+        # replaced our output. Destination directory must be trusted.
+        if created is not None:
+            try:
+                if os.path.samestat(created, Path(destination).lstat()):
+                    Path(destination).unlink()
+            except OSError:
+                pass
+        raise
 
 
 if __name__ == "__main__":

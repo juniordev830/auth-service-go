@@ -55,6 +55,49 @@ class CandidateTest(unittest.TestCase):
                 self.assertEqual(private.read_bytes(), b"SYNTHETIC_PRIVATE_FIXTURE")
                 linked.unlink()
 
+    def test_candidate_source_byte_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "README.md"
+            output = root / "candidate.zip"
+            limit = 2 * 1024 * 1024
+            with patch("package_candidate.ROOT", root), patch("package_candidate.FILES", ("README.md",)):
+                source.write_bytes(b"x" * (limit + 1))
+                with self.assertRaisesRegex(ValueError, "2 MiB"):
+                    build(output)
+                self.assertFalse(output.exists())
+                self.assertEqual(source.stat().st_size, limit + 1)
+                source.write_bytes(b"x" * limit)
+                build(output)
+                with ZipFile(output) as archive:
+                    self.assertEqual(len(archive.read("README.md")), limit)
+
+    def test_candidate_rejects_actual_bytes_past_limit_with_stale_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "README.md"
+            source.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+            output = root / "candidate.zip"
+            stale = list(source.stat())
+            stale[6] = 1
+            with patch("package_candidate.ROOT", root), patch("package_candidate.FILES", ("README.md",)):
+                with patch("package_candidate.os.fstat", return_value=os.stat_result(stale)):
+                    with self.assertRaisesRegex(ValueError, "2 MiB"):
+                        build(output)
+            self.assertFalse(output.exists())
+
+    def test_failed_archive_write_does_not_leave_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            previous = root / "previous.zip"
+            previous.write_bytes(b"previous fixture")
+            with patch("package_candidate.ZipFile.writestr", side_effect=OSError("synthetic write failure")):
+                with self.assertRaises(OSError):
+                    build(output)
+            self.assertFalse(output.exists())
+            self.assertEqual(previous.read_bytes(), b"previous fixture")
+
     def test_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
