@@ -123,11 +123,16 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 	if err := validateSecret(secret); err != nil {
 		return TokenClaim{}, err
 	}
+	// Compact JWTs have one canonical unpadded Base64URL encoding per segment.
+	// Go decoders ignore CR/LF even in strict mode, so reject them explicitly.
+	if strings.ContainsAny(token, "\r\n") {
+		return TokenClaim{}, errors.New("malformed JWT")
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return TokenClaim{}, errors.New("malformed JWT")
 	}
-	encoder := base64.RawURLEncoding
+	encoder := base64.RawURLEncoding.Strict()
 	headerBytes, err := encoder.DecodeString(parts[0])
 	if err != nil {
 		return TokenClaim{}, errors.New("malformed JWT header")
