@@ -22,6 +22,9 @@ func TestVerifyJWTRejectsAmbiguousJSONObjects(t *testing.T) {
 		{"escaped duplicate", header, strings.Replace(payload, `"role":"admin"`, `"role":"user","r\u006fle":"admin"`, 1)},
 		{"case variant", header, strings.Replace(payload, `"role":"admin"`, `"role":"user","ROLE":"admin"`, 1)},
 		{"invalid utf8", header, strings.Replace(payload, "synthetic-user", "\xff", 1)},
+		{"unpaired high surrogate", header, strings.Replace(payload, "synthetic-user", `\uD800`, 1)},
+		{"unpaired low surrogate", header, strings.Replace(payload, "synthetic-user", `\uDC00`, 1)},
+		{"nonpaired surrogates", header, strings.Replace(payload, "synthetic-user", `\uD800\uD800`, 1)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,5 +37,20 @@ func TestVerifyJWTRejectsAmbiguousJSONObjects(t *testing.T) {
 				t.Fatal("ambiguous JWT object accepted")
 			}
 		})
+	}
+}
+
+func TestDecodeJWTObjectPreservesValidUnicodeEscapes(t *testing.T) {
+	for _, tc := range []struct{ raw, expected string }{
+		{`"\uD83D\uDEB2"`, "🚲"},
+		{`"\uFFFD"`, "�"},
+		{`"\\uD800"`, `\uD800`},
+	} {
+		var target struct {
+			Subject string `json:"sub"`
+		}
+		if err := decodeJWTObject([]byte(`{"sub":`+tc.raw+`}`), &target, "sub"); err != nil || target.Subject != tc.expected {
+			t.Fatal("valid Unicode escape was not preserved")
+		}
 	}
 }
