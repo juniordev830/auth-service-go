@@ -31,7 +31,7 @@ Registrar o resultado dos testes no PR e conferir se a execução do GitHub Acti
 
 ## Revisão de casos críticos
 
-Testar algoritmo inválido, assinatura alterada, segredo fraco, clock skew, expiração, audience/issuer, papéis e múltiplos cabeçalhos Authorization.
+Testar algoritmo inválido, assinatura alterada, segredo fraco, clock skew, expiração, audience/issuer, papéis e múltiplos cabeçalhos Authorization. Validar que um identificador UTF-8 inválido ou um surrogate JSON sem par não é silenciosamente substituído; preservar acentos, pares Unicode válidos e o caractere de substituição literal quando ele já pertence ao identificador.
 
 ## Limites e próxima entrega
 

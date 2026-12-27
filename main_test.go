@@ -349,3 +349,26 @@ func TestValidateTokenAllowsCurrentCanonicalClaim(t *testing.T) {
 		t.Fatal("canonical generated claim should remain valid")
 	}
 }
+
+func TestUserIDPreservesUnicodeIdentity(t *testing.T) {
+	invalid := string([]byte{'a', 0xff, 'b'})
+	if _, err := GenerateToken(invalid, "user"); err == nil {
+		t.Error("invalid UTF-8 was accepted by GenerateToken")
+	}
+	if _, err := GenerateJWT(invalid, "user", middlewareTestSecret); err == nil {
+		t.Error("invalid UTF-8 was accepted by GenerateJWT")
+	}
+	if ValidateToken(TokenClaim{UserID: invalid, Role: "user", ExpiresAt: time.Now().Add(time.Hour)}) {
+		t.Error("invalid UTF-8 was accepted by ValidateToken")
+	}
+	for _, subject := range []string{"Usuário-Ω-🚲", "literal-�", `escaped-\uD800`} {
+		token, err := GenerateJWT(subject, "user", middlewareTestSecret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claim, err := VerifyJWT(token, middlewareTestSecret)
+		if err != nil || claim.UserID != subject || !ValidateToken(claim) {
+			t.Fatalf("valid Unicode identifier failed to round-trip")
+		}
+	}
+}

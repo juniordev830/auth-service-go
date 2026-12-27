@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const jwtIssuer = "auth-service-go"
@@ -51,6 +52,11 @@ func validateSecret(secret string) error {
 }
 
 func GenerateToken(userID string, role string) (TokenClaim, error) {
+	// The JSON encoder replaces malformed UTF-8 with U+FFFD. Reject invalid
+	// bytes before normalizing the identifier so issuance cannot change identity.
+	if !utf8.ValidString(userID) {
+		return TokenClaim{}, errors.New("userID must be valid UTF-8")
+	}
 	userID = strings.TrimSpace(userID)
 	role = strings.ToLower(strings.TrimSpace(role))
 	if userID == "" {
@@ -170,7 +176,7 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 func ValidateToken(claim TokenClaim) bool {
 	// In-memory claims must have the same canonical format as signed claims.
 	// Never silently accept padded identifiers or privileged roles with whitespace.
-	if claim.UserID == "" || claim.UserID != strings.TrimSpace(claim.UserID) ||
+	if !utf8.ValidString(claim.UserID) || claim.UserID == "" || claim.UserID != strings.TrimSpace(claim.UserID) ||
 		len([]byte(claim.UserID)) > maximumUserIDBytes {
 		return false
 	}
