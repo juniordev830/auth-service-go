@@ -372,3 +372,27 @@ func TestUserIDPreservesUnicodeIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyJWTRequiresCanonicalCompactEncoding(t *testing.T) {
+	secret := strings.Repeat("s", minimumSecretBytes)
+	token, err := GenerateJWT("synthetic-user", "user", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyJWT(token, secret); err != nil {
+		t.Fatal("issued token must verify", err)
+	}
+	parts := strings.Split(token, ".")
+	// Require the canonical representation of the final partial Base64 digit.
+	alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(alphabet, parts[2][len(parts[2])-1])
+	malformed := []string{
+		token + "\r\n",
+		strings.Join([]string{parts[0], parts[1], parts[2][:len(parts[2])-1] + string(alphabet[last+1])}, "."),
+	}
+	for i, value := range malformed {
+		if _, err := VerifyJWT(value, secret); err == nil {
+			t.Errorf("noncanonical fixture %d accepted", i)
+		}
+	}
+}
