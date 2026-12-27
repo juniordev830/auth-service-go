@@ -2,11 +2,16 @@ package main
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"time"
 )
@@ -176,6 +181,77 @@ func ValidateToken(claim TokenClaim) bool {
 	return claim.ExpiresAt.After(now) && !claim.ExpiresAt.After(now.Add(jwtLifetime+time.Minute))
 }
 
+// runDemo exercises the middleware entirely in memory with a fresh synthetic
+// secret. It reports only observed HTTP status codes, never credentials.
+func runDemo(out io.Writer) error {
+	secret := make([]byte, minimumSecretBytes)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	protect, err := NewBearerMiddleware(string(secret), "admin")
+	if err != nil {
+		return err
+	}
+	handler := protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if claim, ok := VerifiedClaim(r.Context()); !ok || claim.Role != "admin" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	cases := []struct {
+		label, role string
+		expected    int
+	}{
+		{"Missing credential", "", http.StatusUnauthorized},
+		{"User credential", "user", http.StatusForbidden},
+		{"Admin credential", "admin", http.StatusNoContent},
+	}
+	for _, sample := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/demo", nil)
+		if sample.role != "" {
+			token, err := GenerateJWT("synthetic-demo", sample.role, string(secret))
+			if err != nil {
+				return err
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if response.Code != sample.expected {
+			return errors.New("unexpected demo status")
+		}
+		if _, err := fmt.Fprintf(out, "%s: %d\n", sample.label, response.Code); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runCommand(args []string, stdout, stderr io.Writer) int {
+	const usage = "Usage: auth-service-go [--demo | --help]"
+	if len(args) == 0 {
+		fmt.Fprintln(stdout, "Auth Service Go: library demo. Use GenerateJWT/VerifyJWT with a strong secret.")
+		return 0
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "--help", "-h":
+			fmt.Fprintln(stdout, usage)
+			fmt.Fprintln(stdout, "--demo  Show the in-memory HTTP authorization demonstration (no network)")
+			return 0
+		case "--demo":
+			if err := runDemo(stdout); err != nil {
+				fmt.Fprintln(stderr, "Local demonstration failed.")
+				return 1
+			}
+			return 0
+		}
+	}
+	fmt.Fprintln(stderr, usage)
+	return 2
+}
+
 func main() {
-	fmt.Println("Auth Service Go: library demo. Use GenerateJWT/VerifyJWT with a strong secret.")
+	os.Exit(runCommand(os.Args[1:], os.Stdout, os.Stderr))
 }

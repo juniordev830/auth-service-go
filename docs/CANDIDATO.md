@@ -32,8 +32,8 @@ contra mudanças adversariais no caminho. No Windows, as ACLs dependem do
 ambiente.
 
 O teste gera duas cópias, verifica hashes, extrai, reconstrói o ZIP e
-compara os bytes. A demonstração e toda a suíte Go, incluindo HTTP em
-loopback, são executadas na extração sem buscar dependências. Regressões
+compara os bytes. A demonstração, o comando de ajuda, a rejeição de argumento desconhecido e toda a suíte Go, incluindo HTTP em
+loopback, são executados na extração sem buscar dependências. O comando `--demo` mostra apenas 401, 403 e 204 observados no middleware em memória, sem abrir portas ou revelar credenciais. Regressões
 Python verificam permissões, destino exclusivo e rejeição de fontes ligadas
 com dados inteiramente fictícios. O benchmark mede somente a verificação
 local de JWT fictício; não estima capacidade de produção.

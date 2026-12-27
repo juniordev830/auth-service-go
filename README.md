@@ -1,6 +1,6 @@
 # Auth Service Go
 
-Projeto educacional para emitir e verificar JWTs HS256 e aplicar papéis a um `http.Handler`. O programa em [main.go](main.go) imprime uma mensagem de demonstração; não inicia servidor nem cria usuários.
+Projeto educacional para emitir e verificar JWTs HS256 e aplicar papéis a um `http.Handler`. O programa em [main.go](main.go) imprime uma mensagem de orientação e oferece uma demonstração em memória; não inicia servidor nem cria usuários.
 
 ## Executar e testar
 
@@ -8,10 +8,26 @@ Use a versão de Go declarada em [go.mod](go.mod) (1.26.12 nesta revisão). Na r
 
 ```bash
 go run .
+go run . --demo
+go run . --help
 go test -race ./...
 go vet ./...
 go build ./...
 ```
+
+O comando `--demo` executa o middleware real sobre requisições sintéticas
+em memória, com segredo aleatório e efêmero. Mostra somente os códigos HTTP
+observados:
+
+```text
+Missing credential: 401
+User credential: 403
+Admin credential: 204
+```
+
+Não abre portas, não usa dados reais nem imprime JWTs ou segredos.
+Argumentos desconhecidos retornam código 2; uma falha na demonstração
+retorna código 1.
 
 O projeto não tem dependências externas no módulo. O [GitHub Actions](.github/workflows/ci.yml) usa a versão declarada no módulo, roda os testes com detector de corridas, `go vet`, compilação e `govulncheck` (biblioteca padrão e dependências).
 
@@ -43,12 +59,14 @@ Em um handler protegido, use `VerifiedClaim(r.Context())` se a lógica precisar 
 ```mermaid
 flowchart TD
     subgraph MAPA["Autorização HTTP e JWT"]
+        demo("CLI --demo<br/>main.go · requisições em memória")
         caller("Handler hospedeiro")
         middleware("Papéis e cache<br/>middleware.go")
         header("Cabeçalho HTTP<br/>http_authorization.go")
         bearer("Valor Bearer<br/>authorization.go")
         jwt("Emissão e validação estrita<br/>main.go · jwt_object.go")
         result("Claim verificada / 401 / 403")
+        demo -->|exercita| middleware
         caller -->|protege| middleware
         middleware -->|verifica| header
         header -->|extrai| bearer
@@ -59,20 +77,20 @@ flowchart TD
     classDef ui fill:#DCECFB,stroke:#587B9A,color:#172C42
     classDef rules fill:#DDF2E6,stroke:#498467,color:#193B2C
     classDef output fill:#FBE8D7,stroke:#A07146,color:#462D1A
-    class caller ui
+    class caller,demo ui
     class middleware,header,bearer,jwt rules
     class result output
     style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
     linkStyle default stroke:#51466e,stroke-width:2px
 ```
 
-O fluxo representa o uso em um handler já existente, não um servidor incluído neste repositório.
+O fluxo representa a demonstração em memória e o uso em um handler já existente, não um servidor incluído neste repositório.
 
 ## Mapa do código
 
 | Arquivo | Responsabilidade |
 | --- | --- |
-| [main.go](main.go) | Emissão e verificação de JWT, validade, emissor, audiência e ponto de entrada demonstrativo. |
+| [main.go](main.go) | Emissão e verificação de JWT, validade, emissor, audiência e demonstração CLI local de autorização HTTP. |
 | [authorization.go](authorization.go) | Leitura de um único valor Bearer. |
 | [http_authorization.go](http_authorization.go) | Validação do cabeçalho na requisição inteira. |
 | [middleware.go](middleware.go) | Regras de papel, respostas HTTP e claims verificadas no contexto. |
