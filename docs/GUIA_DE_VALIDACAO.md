@@ -13,6 +13,8 @@ Biblioteca educacional de JWT HS256, claims e autorização por função. Não e
 No diretório raiz, usar os comandos adequados ao ambiente:
 
 ```sh
+go run . --demo
+go run . --help
 go test -race ./...
 go vet ./...
 go build ./...
@@ -23,7 +25,7 @@ A verificação do candidato interno testa a criação exclusiva e permissões
 POSIX privadas, recusa de fontes ligadas e preservação dos bytes da
 origem fictícia, limite exato de 2 MiB, edição de mesmo tamanho e substituição durante a leitura, e tentativa de limpeza de ZIP incompleto. A extração limpa contém a suíte Go e os scripts de
 empacotamento; reconstruir o ZIP deve gerar exatamente os mesmos bytes.
-Todos os testes Go são repetidos na extração com o módulo offline.
+Todos os testes Go são repetidos na extração com o módulo offline. A demonstração CLI deve mostrar 401 (sem credencial), 403 (papel user) e 204 (papel admin), sem credenciais na saída; argumentos desconhecidos retornam 2.
 
 Registrar o resultado dos testes no PR e conferir se a execução do GitHub Actions corresponde ao commit revisado. Não presumir que a interface ou o serviço é de produção apenas porque o build passou.
 

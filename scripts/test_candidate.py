@@ -173,6 +173,20 @@ class CandidateTest(unittest.TestCase):
             env = {**os.environ, "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOSUMDB": "off"}
             demo = subprocess.check_output(["go", "run", "."], cwd=clean, env=env, text=True)
             self.assertIn("Auth Service Go: library demo.", demo)
+            binary = root / ("demo.exe" if os.name == "nt" else "demo")
+            subprocess.run(["go", "build", "-buildvcs=false", "-o", str(binary), "."], cwd=clean, env=env, check=True)
+            sample = subprocess.run([str(binary), "--demo"], cwd=clean, env=env,
+                                    check=True, capture_output=True, text=True)
+            self.assertEqual(sample.stdout, "Missing credential: 401\nUser credential: 403\nAdmin credential: 204\n")
+            self.assertEqual(sample.stderr, "")
+            help_result = subprocess.run([str(binary), "--help"], cwd=clean, env=env,
+                                         check=True, capture_output=True, text=True)
+            self.assertIn("--demo", help_result.stdout)
+            rejected = subprocess.run([str(binary), "--unknown"], cwd=clean, env=env,
+                                      capture_output=True, text=True)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertEqual(rejected.stdout, "")
+            self.assertIn("Usage:", rejected.stderr)
             subprocess.run(["go", "test", "-count=1", "-v", "./..."],
                            cwd=clean, env=env, check=True)
             print(f"Candidate 2x: {a.stat().st_size} bytes SHA256 {digest}")
