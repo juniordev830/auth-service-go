@@ -64,7 +64,7 @@ flowchart TD
         middleware("Papéis e cache<br/>middleware.go")
         header("Cabeçalho HTTP<br/>http_authorization.go")
         bearer("Valor Bearer<br/>authorization.go")
-        jwt("Emissão e codificação JWT canônica<br/>main.go · jwt_object.go")
+        jwt("Emissão e codificação JWT canônica<br/>Política do identificador · main.go · jwt_object.go")
         result("Claim verificada / 401 / 403")
         demo -->|exercita| middleware
         caller -->|protege| middleware
@@ -98,7 +98,7 @@ O fluxo representa a demonstração em memória e o uso em um handler já existe
 
 ## Limites
 
-A verificação exige a codificação Base64URL canônica sem preenchimento e sem quebras de linha, evitando representações textuais alternativas para o mesmo JWT. A verificação usa HS256, segredo de pelo menos 32 bytes, emissor/audiência esperados e validação de `sub`, `role`, `iat` e `exp`. A duração máxima é de 24 horas mais 60 segundos de tolerância; datas assinadas extremas que excedem esse limite são rejeitadas sem overflow de inteiros. O identificador do usuário precisa ser UTF-8 válido e tem limite de 256 bytes. A emissão rejeita bytes inválidos em vez de alterar a identidade; a verificação recusa escapes JSON com surrogate UTF-16 sem par. Pares válidos, acentos e caracteres Unicode legítimos são preservados. Não registre tokens nem segredos em logs.
+A verificação exige a codificação Base64URL canônica sem preenchimento e sem quebras de linha, evitando representações textuais alternativas para o mesmo JWT. A verificação usa HS256, segredo de pelo menos 32 bytes, emissor/audiência esperados e validação de `sub`, `role`, `iat` e `exp`. A duração máxima é de 24 horas mais 60 segundos de tolerância; datas assinadas extremas que excedem esse limite são rejeitadas sem overflow de inteiros. O identificador do usuário precisa ser UTF-8 válido e tem limite de 256 bytes. A emissão rejeita bytes inválidos em vez de alterar a identidade; a verificação recusa escapes JSON com surrogate UTF-16 sem par. Pares válidos, acentos, escrita RTL e emojis legítimos são preservados. A emissão, a verificação de JWT e a validação de claims em memória compartilham uma política de identificador: recusam controles C0/C1/DEL, controles de direção, separadores de linha/parágrafo e identificadores sem caractere gráfico além de espaços ou marcas isoladas. Controles são rejeitados antes de remover espaços externos; credenciais antigas com sujeitos fora dessa política precisam ser reemitidas com identidade revisada pelo hospedeiro. Isso não identifica homógrafos nem substitui a política de identidade e a autorização por recurso do hospedeiro. Não registre tokens nem segredos em logs.
 
 O projeto não implementa login, cadastro, banco de usuários, revogação, renovação de tokens, limitação de requisições, TLS ou autorização por recurso. É um exemplo no pacote `main`, não um serviço pronto para expor nem um pacote importável independente. Antes de publicação, a aplicação hospedeira precisa cuidar desses controles.
 

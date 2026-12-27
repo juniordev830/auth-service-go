@@ -40,7 +40,7 @@ local de JWT fictício; não estima capacidade de produção.
 
 O formato é fechado: apenas os membros documentados, sem nomes repetidos,
 variações de caixa, extensões de cabeçalho ou UTF-8 cru inválido. Não é
-implementação JWT genérica. Para reverter, preserve as fontes da versão
+implementação JWT genérica. Todos os caminhos de validação exigem sujeito com conteúdo gráfico além de espaços ou marcas isoladas, sem controles de apresentação. A emissão conserva a identidade válida ao ajustar espaços externos; sujeitos legados recusados requerem revisão e nova emissão pelo hospedeiro, sem normalização silenciosa durante a verificação. Para reverter, preserve as fontes da versão
 anterior e recompile; não há banco ou migração. Não volte a aceitar tokens
 ambíguos. A aplicação hospedeira precisa de autenticação, autorização por
 recurso, revogação, TLS e tratamento de segredos próprios antes de produção.

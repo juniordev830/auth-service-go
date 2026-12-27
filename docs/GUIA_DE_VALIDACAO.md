@@ -31,7 +31,7 @@ Registrar o resultado dos testes no PR e conferir se a execução do GitHub Acti
 
 ## Revisão de casos críticos
 
-Testar representação Base64URL não canônica e quebras de linha no JWT, algoritmo inválido, assinatura alterada, segredo fraco, clock skew, expiração, audience/issuer, papéis e múltiplos cabeçalhos Authorization. Validar que um identificador UTF-8 inválido ou um surrogate JSON sem par não é silenciosamente substituído; preservar acentos, pares Unicode válidos e o caractere de substituição literal quando ele já pertence ao identificador.
+Testar representação Base64URL não canônica e quebras de linha no JWT, algoritmo inválido, assinatura alterada, segredo fraco, clock skew, expiração, audience/issuer, papéis e múltiplos cabeçalhos Authorization. Validar que um identificador UTF-8 inválido ou um surrogate JSON sem par não é silenciosamente substituído; preservar acentos, pares Unicode válidos e o caractere de substituição literal quando ele já pertence ao identificador. Verificar recusa de controles de apresentação e identificadores compostos apenas por marcas ou caracteres de junção em emissão, verificação assinada, claims em memória, Bearer e middleware; os três primeiros caminhos compartilham a política. O middleware deve retornar 401 sem chamar o handler ou revelar o sujeito. Confirmar round-trip de escrita RTL, acentos e emoji com ZWJ, e que a emissão recusa controles antes de ajustar espaços.
 
 ## Limites e próxima entrega
 

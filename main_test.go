@@ -4,6 +4,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"net/http"
 	"fmt"
 	"strings"
 	"testing"
@@ -393,6 +395,79 @@ func TestVerifyJWTRequiresCanonicalCompactEncoding(t *testing.T) {
 	for i, value := range malformed {
 		if _, err := VerifyJWT(value, secret); err == nil {
 			t.Errorf("noncanonical fixture %d accepted", i)
+		}
+	}
+}
+
+func TestSubjectPresentationControlsRejectedAcrossClaims(t *testing.T) {
+	now := time.Now().UTC()
+	guard, err := NewBearerMiddleware(middlewareTestSecret, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, fixture := range []struct{ name, subject string }{
+		{"line control", "synthetic\nuser"},
+		{"NUL", "synthetic\x00user"},
+		{"DEL", "synthetic\x7fuser"},
+		{"C1", "synthetic\u0085user"},
+		{"line separator", "synthetic\u2028user"},
+		{"paragraph separator", "synthetic\u2029user"},
+		{"direction control", "synthetic\u202euser"},
+		{"isolate control", "synthetic\u2066user"},
+		{"invisible format only", "\u200d"},
+		{"combining mark only", "\u0301"},
+		{"leading control", "\nsynthetic"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			if claim, err := GenerateToken(fixture.subject, "user"); err == nil || claim.UserID != "" {
+				t.Error("issuance accepted an unsafe subject")
+			}
+			if token, err := GenerateJWT(fixture.subject, "user", middlewareTestSecret); err == nil || token != "" {
+				t.Error("JWT issuance accepted an unsafe subject")
+			}
+			if ValidateToken(TokenClaim{UserID: fixture.subject, Role: "user", ExpiresAt: now.Add(time.Hour)}) {
+				t.Error("in-memory validation accepted an unsafe subject")
+			}
+			payload, err := json.Marshal(jwtPayload{
+				Subject: fixture.subject, Role: "user", IssuedAt: now.Unix(),
+				ExpiresAt: now.Add(time.Hour).Unix(), Issuer: jwtIssuer, Audience: jwtAudience,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			encode := base64.RawURLEncoding.EncodeToString
+			unsigned := encode([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." + encode(payload)
+			mac := hmac.New(sha256.New, []byte(middlewareTestSecret))
+			_, _ = mac.Write([]byte(unsigned))
+			signed := unsigned + "." + encode(mac.Sum(nil))
+			if claim, err := VerifyJWT(signed, middlewareTestSecret); err == nil || claim.UserID != "" {
+				t.Error("verification accepted an unsafe subject")
+			} else if strings.Contains(err.Error(), fixture.subject) {
+				t.Error("diagnostic disclosed the subject")
+			}
+			if _, err := VerifyAuthorizationHeader("Bearer "+signed, middlewareTestSecret); err == nil {
+				t.Error("Bearer accepted an unsafe subject")
+			}
+			response := serveAuth(t, handler, "Bearer "+signed)
+			if response.Code != http.StatusUnauthorized || response.Body.String() != "unauthorized\n" {
+				t.Error("middleware did not reject before exposing a claim")
+			}
+		})
+	}
+}
+
+func TestSubjectPreservesMultilingualIdentifiers(t *testing.T) {
+	for _, subject := range []string{"Usuário-Ω", "مستخدم", "👩‍💻", "e\u0301", "literal-�"} {
+		token, err := GenerateJWT(" "+subject+" ", "user", middlewareTestSecret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claim, err := VerifyJWT(token, middlewareTestSecret)
+		if err != nil || claim.UserID != subject || !ValidateToken(claim) {
+			t.Fatal("valid identifier did not round-trip")
 		}
 	}
 }

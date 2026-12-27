@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-Emissão e verificação de JWT HS256 para estudo. O comando `go run . --demo` exercita o middleware em memória com credenciais fictícias e mostra apenas os códigos HTTP observados. main.go implementa a emissão e a validação. authorization.go interpreta o cabeçalho HTTP e middleware.go disponibiliza o resultado verificado ao handler.
+Emissão e verificação de JWT HS256 para estudo. O comando `go run . --demo` exercita o middleware em memória com credenciais fictícias e mostra apenas os códigos HTTP observados. main.go implementa a emissão e a validação, compartilhando a política de identificador sem controles de apresentação entre a emissão, JWT e claims em memória. authorization.go interpreta o cabeçalho HTTP e middleware.go disponibiliza o resultado verificado ao handler.
 
 **Tecnologias identificadas** · Go.
 
@@ -14,7 +14,7 @@ Emissão e verificação de JWT HS256 para estudo. O comando `go run . --demo` e
 | --- | --- | --- |
 | [authorization.go](../authorization.go) | Implementação | `VerifyAuthorizationHeader` |
 | [http_authorization.go](../http_authorization.go) | Implementação | `VerifyAuthorizationRequest` |
-| [main.go](../main.go) | Ponto de leitura para entrada ou composição | `validateSecret`, `GenerateToken`, `TokenFingerprint`, `GenerateJWT`, `VerifyJWT`, `ValidateToken`, `runDemo`, `runCommand`, `main` |
+| [main.go](../main.go) | Ponto de leitura para entrada ou composição | `validateSecret`, `normalizeUserID`, `GenerateToken`, `TokenFingerprint`, `GenerateJWT`, `VerifyJWT`, `ValidateToken`, `runDemo`, `runCommand`, `main` |
 | [middleware.go](../middleware.go) | Implementação | `VerifiedClaim`, `NewBearerMiddleware`, `writeUnauthorized` |
 
 ## Configuração e referências

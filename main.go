@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -51,20 +52,42 @@ func validateSecret(secret string) error {
 	return nil
 }
 
-func GenerateToken(userID string, role string) (TokenClaim, error) {
-	// The JSON encoder replaces malformed UTF-8 with U+FFFD. Reject invalid
-	// bytes before normalizing the identifier so issuance cannot change identity.
+// normalizeUserID shares one subject policy across issuance, JWT verification
+// and in-memory claims. Check controls before trimming, so an invalid identity
+// is never silently repaired. Preserve ordinary multilingual text and emoji.
+func normalizeUserID(userID string) (string, error) {
 	if !utf8.ValidString(userID) {
-		return TokenClaim{}, errors.New("userID must be valid UTF-8")
+		return "", errors.New("userID must be valid UTF-8")
+	}
+	var visible bool
+	for _, r := range userID {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029' {
+			return "", errors.New("userID contains presentation controls")
+		}
+		if unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.IsMark(r) {
+			visible = true
+		}
 	}
 	userID = strings.TrimSpace(userID)
-	role = strings.ToLower(strings.TrimSpace(role))
 	if userID == "" {
-		return TokenClaim{}, errors.New("userID cannot be empty")
+		return "", errors.New("userID cannot be empty")
 	}
-	if len([]byte(userID)) > maximumUserIDBytes {
-		return TokenClaim{}, errors.New("userID exceeds maximum allowed size")
+	if !visible {
+		return "", errors.New("userID requires visible content")
 	}
+	if len(userID) > maximumUserIDBytes {
+		return "", errors.New("userID exceeds maximum allowed size")
+	}
+	return userID, nil
+}
+
+func GenerateToken(userID string, role string) (TokenClaim, error) {
+	canonical, err := normalizeUserID(userID)
+	if err != nil {
+		return TokenClaim{}, err
+	}
+	userID = canonical
+	role = strings.ToLower(strings.TrimSpace(role))
 	if role != "user" && role != "admin" {
 		return TokenClaim{}, errors.New("role must be either user or admin")
 	}
@@ -159,9 +182,8 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 		return TokenClaim{}, errors.New("malformed JWT payload")
 	}
 	now := time.Now().UTC().Unix()
-	if strings.TrimSpace(payload.Subject) == "" ||
-		payload.Subject != strings.TrimSpace(payload.Subject) ||
-		len([]byte(payload.Subject)) > maximumUserIDBytes ||
+	canonical, err := normalizeUserID(payload.Subject)
+	if err != nil || canonical != payload.Subject ||
 		(payload.Role != "user" && payload.Role != "admin") ||
 		payload.Issuer != jwtIssuer || payload.Audience != jwtAudience ||
 		payload.ExpiresAt <= now || payload.IssuedAt > now+60 ||
@@ -181,8 +203,8 @@ func VerifyJWT(token, secret string) (TokenClaim, error) {
 func ValidateToken(claim TokenClaim) bool {
 	// In-memory claims must have the same canonical format as signed claims.
 	// Never silently accept padded identifiers or privileged roles with whitespace.
-	if !utf8.ValidString(claim.UserID) || claim.UserID == "" || claim.UserID != strings.TrimSpace(claim.UserID) ||
-		len([]byte(claim.UserID)) > maximumUserIDBytes {
+	canonical, err := normalizeUserID(claim.UserID)
+	if err != nil || canonical != claim.UserID {
 		return false
 	}
 	if claim.Role != "user" && claim.Role != "admin" {
