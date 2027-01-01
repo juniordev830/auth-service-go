@@ -5,8 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -74,34 +74,33 @@ func TestValidateToken(t *testing.T) {
 }
 
 func TestGenerateTokenRejectsWhitespaceUser(t *testing.T) {
-    if _, err := GenerateToken("   ", "user"); err == nil {
-        t.Fatal("expected whitespace-only user ID to be rejected")
-    }
+	if _, err := GenerateToken("   ", "user"); err == nil {
+		t.Fatal("expected whitespace-only user ID to be rejected")
+	}
 }
 
 func TestGenerateTokenRejectsUnknownRole(t *testing.T) {
-    if _, err := GenerateToken("usr_123", "superadmin"); err == nil {
-        t.Fatal("expected unsupported role to be rejected")
-    }
+	if _, err := GenerateToken("usr_123", "superadmin"); err == nil {
+		t.Fatal("expected unsupported role to be rejected")
+	}
 }
 
 func TestGenerateTokenNormalizesUserAndRole(t *testing.T) {
-    token, err := GenerateToken(" usr_123 ", " ADMIN ")
-    if err != nil {
-        t.Fatalf("unexpected error: %v", err)
-    }
-    if token.UserID != "usr_123" || token.Role != "admin" {
-        t.Fatalf("unexpected normalized claims: %#v", token)
-    }
+	token, err := GenerateToken(" usr_123 ", " ADMIN ")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if token.UserID != "usr_123" || token.Role != "admin" {
+		t.Fatalf("unexpected normalized claims: %#v", token)
+	}
 }
 
 func TestValidateTokenRejectsUnknownRole(t *testing.T) {
-    token := TokenClaim{UserID: "usr_123", Role: "root", ExpiresAt: time.Now().Add(time.Hour)}
-    if ValidateToken(token) {
-        t.Fatal("expected unsupported role to be invalid")
-    }
+	token := TokenClaim{UserID: "usr_123", Role: "root", ExpiresAt: time.Now().Add(time.Hour)}
+	if ValidateToken(token) {
+		t.Fatal("expected unsupported role to be invalid")
+	}
 }
-
 
 func TestSignedJWTRoundTrip(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
@@ -137,7 +136,6 @@ func TestSignedJWTRequiresStrongSecret(t *testing.T) {
 	}
 }
 
-
 func TestVerifyJWTRejectsOversizedToken(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	token := strings.Repeat("a", maximumTokenBytes+1)
@@ -146,11 +144,12 @@ func TestVerifyJWTRejectsOversizedToken(t *testing.T) {
 	}
 }
 
-
 func TestSignedJWTRejectsWrongSecret(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	token, err := GenerateJWT("usr_123", "user", secret)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := VerifyJWT(token, "abcdef0123456789abcdef0123456789"); err == nil {
 		t.Fatal("expected token signed with another secret to be rejected")
 	}
@@ -159,7 +158,9 @@ func TestSignedJWTRejectsWrongSecret(t *testing.T) {
 func TestSignedJWTRejectsFutureIssuedAt(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	token, err := GenerateJWT("usr_123", "user", secret)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	parts := strings.Split(token, ".")
 	payload := `{"sub":"usr_123","role":"user","exp":4102444800,"iat":4102444740,"iss":"auth-service-go","aud":"portfolio-api"}`
 	parts[1] = base64.RawURLEncoding.EncodeToString([]byte(payload))
@@ -226,7 +227,6 @@ func TestVerifyJWTRejectsInvalidSignedClaims(t *testing.T) {
 	}
 }
 
-
 func TestGenerateTokenRejectsOversizedUserID(t *testing.T) {
 	userID := strings.Repeat("u", maximumUserIDBytes+1)
 	if _, err := GenerateToken(userID, "user"); err == nil {
@@ -263,7 +263,6 @@ func TestVerifyJWTRejectsOversizedSubject(t *testing.T) {
 	}
 }
 
-
 func TestVerifyJWTRejectsMalformedInputs(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	tests := []struct {
@@ -273,11 +272,11 @@ func TestVerifyJWTRejectsMalformedInputs(t *testing.T) {
 		{name: "missing segments", token: "only-one-segment"},
 		{name: "invalid header encoding", token: "%%% .e30.signature"},
 		{
-			name: "unsupported algorithm",
+			name:  "unsupported algorithm",
 			token: base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`)) + ".e30.signature",
 		},
 		{
-			name: "wrong token type",
+			name:  "wrong token type",
 			token: base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"NOT-JWT"}`)) + ".e30.signature",
 		},
 	}
@@ -292,15 +291,14 @@ func TestVerifyJWTRejectsMalformedInputs(t *testing.T) {
 
 func TestValidateTokenRejectsOversizedUserID(t *testing.T) {
 	claim := TokenClaim{
-		UserID: strings.Repeat("u", maximumUserIDBytes+1),
-		Role: "user",
+		UserID:    strings.Repeat("u", maximumUserIDBytes+1),
+		Role:      "user",
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if ValidateToken(claim) {
 		t.Fatal("expected oversized in-memory user ID to be invalid")
 	}
 }
-
 
 func TestValidateTokenRejectsNoncanonicalClaims(t *testing.T) {
 	now := time.Now().UTC()
@@ -469,5 +467,30 @@ func TestSubjectPreservesMultilingualIdentifiers(t *testing.T) {
 		if err != nil || claim.UserID != subject || !ValidateToken(claim) {
 			t.Fatal("valid identifier did not round-trip")
 		}
+	}
+}
+
+func TestTokenFingerprintBoundsRawInput(t *testing.T) {
+	cases := []struct {
+		name, value string
+		valid       bool
+	}{
+		{"exact bound", strings.Repeat("a", maximumTokenBytes), true},
+		{"padded exact bound", " " + strings.Repeat("a", maximumTokenBytes-1), true},
+		{"oversized token", strings.Repeat("a", maximumTokenBytes+1), false},
+		{"oversized padding", strings.Repeat(" ", maximumTokenBytes) + "a", false},
+		{"oversized Unicode padding", strings.Repeat("\u2003", maximumTokenBytes/3+1) + "a", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := TokenFingerprint(tc.value)
+			if tc.valid {
+				if err != nil || result == "" {
+					t.Fatal("valid fingerprint rejected")
+				}
+			} else if err == nil || result != "" {
+				t.Fatal("oversized raw fingerprint input accepted")
+			}
+		})
 	}
 }

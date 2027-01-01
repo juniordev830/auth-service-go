@@ -45,12 +45,14 @@ mux.Handle("/admin", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.
 })))
 ```
 
-Em um handler protegido, use `VerifiedClaim(r.Context())` se a lógica precisar do usuário ou do papel verificado. Sem papéis configurados, o middleware admite `user` e `admin` com JWT válido. Para integrar outra camada HTTP sem o middleware, passe a requisição inteira a `VerifyAuthorizationRequest`, que exige exatamente um cabeçalho de autorização. O leitor `VerifyAuthorizationHeader` recebe só um valor e não deve ser usado como substituto da validação da requisição inteira.
+Em um handler protegido, use `VerifiedClaim(r.Context())` se a lógica precisar do usuário ou do papel verificado. A leitura reavalia a expiração: um contexto retido após o vencimento retorna claim vazia e `false`. Verifique esse retorno antes de ações tardias; isso não revalida a assinatura, cancela operações em andamento nem implementa revogação. Sem papéis configurados, o middleware admite `user` e `admin` com JWT válido. Para integrar outra camada HTTP sem o middleware, passe a requisição inteira a `VerifyAuthorizationRequest`, que exige exatamente uma chave de autorização e um valor; chaves alternativas com lista vazia ou nula são recusadas, inclusive em requisições construídas programaticamente. O leitor `VerifyAuthorizationHeader` recebe só um valor e não deve ser usado como substituto da validação da requisição inteira.
 
 - Credencial ausente ou inválida: **401** com `WWW-Authenticate`.
 - Credencial válida sem papel permitido: **403**.
 - O middleware define por padrão, inclusive nas respostas autenticadas, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. Um handler hospedeiro pode substituir explicitamente essa política; mantenha `no-store` em respostas com dados privados.
 - Tokens e segredos não fazem parte das respostas do middleware.
+
+`TokenFingerprint` é uma função independente de correlação local: limita a entrada bruta a 8 KiB antes de remover espaços externos e calcula SHA-256. Não verifica JWTs, não implementa anonimização e não protege valores de baixa entropia contra adivinhação; evite registrar identificadores sensíveis ou credenciais.
 
 ## Mapa de arquitetura
 
@@ -61,7 +63,7 @@ flowchart TD
     subgraph MAPA["Autorização HTTP e JWT"]
         demo("CLI --demo<br/>main.go · requisições em memória")
         caller("Handler hospedeiro")
-        middleware("Papéis e cache<br/>middleware.go")
+        middleware("Papéis, cache e expiração na leitura<br/>middleware.go")
         header("Cabeçalho HTTP<br/>http_authorization.go")
         bearer("Valor Bearer<br/>authorization.go")
         jwt("Emissão e codificação JWT canônica<br/>Política do identificador · main.go · jwt_object.go")
@@ -80,6 +82,12 @@ flowchart TD
     class caller,demo ui
     class middleware,header,bearer,jwt rules
     class result output
+    fingerprintInput("Entrada opaca limitada a 8 KiB") --> fingerprint("TokenFingerprint · SHA-256 · não verifica JWT")
+    class fingerprintInput ui
+    class fingerprint output
+    package("Pacote de fontes<br/>scripts/package_candidate.py") -->|verifica identidade de todas as fontes| zip("ZIP exclusivo + manifesto")
+    class package rules
+    class zip output
     style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
     linkStyle default stroke:#51466e,stroke-width:2px
 ```
@@ -108,4 +116,4 @@ Mantido por [João Junior](https://github.com/juniordev830).
 
 ## Candidato interno
 
-O [guia do candidato 0.1.1](docs/CANDIDATO.md) documenta o pacote de fontes reproduzível, com testes e scripts para reconstruí-lo após extração. A criação do ZIP é exclusiva (modo 0600 em POSIX) e fontes com links simbólicos ou múltiplos hard links são recusadas. Cada fonte tem limite de 2 MiB, verificado também na leitura real; mudanças detectáveis de identidade ou metadados durante a leitura são recusadas antes de criar o ZIP. Esse controle não congela todo o checkout; não edite fontes durante o empacotamento. Em caso de falha de gravação, o empacotador tenta remover apenas o arquivo incompleto recém-criado. A verificação executa toda a suíte Go na extração, sem buscar dependências. O guia também inclui execução independente, medição local e limites da proteção de arquivos. O JWT desta demonstração exige exatamente os membros esperados, sem duplicatas, variantes de caixa ou parâmetros de cabeçalho desconhecidos. A licença autoral continua indefinida; não é uma distribuição comercial.
+O [guia do candidato 0.1.1](docs/CANDIDATO.md) documenta o pacote de fontes reproduzível, com testes e scripts para reconstruí-lo após extração. A criação do ZIP é exclusiva, com preparação em diretório temporário privado e publicação do arquivo completo por hard link (modo 0600 em POSIX) e fontes com links simbólicos ou múltiplos hard links são recusadas. Cada fonte tem limite de 2 MiB, verificado também na leitura real; mudanças detectáveis de identidade ou metadados durante a leitura ou montagem são recusadas; a identidade de todas as fontes é conferida novamente antes de criar e publicar o ZIP. Esse controle não congela todo o checkout; não edite fontes durante o empacotamento. Falhas de gravação não publicam um ZIP incompleto; o diretório temporário é limpo em saídas normais. Requer hard links no mesmo sistema de arquivos e diretório pai confiável; uma interrupção abrupta pode deixar temporários e não há garantia de durabilidade após queda de energia. A verificação executa toda a suíte Go na extração, sem buscar dependências. O guia também inclui execução independente, medição local e limites da proteção de arquivos. O JWT desta demonstração exige exatamente os membros esperados, sem duplicatas, variantes de caixa ou parâmetros de cabeçalho desconhecidos. A licença autoral continua indefinida; não é uma distribuição comercial.

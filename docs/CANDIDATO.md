@@ -16,17 +16,22 @@ go test -run '^$' -bench BenchmarkVerifyJWT -benchmem -count 5
 
 A lista explícita de fontes, testes e scripts de empacotamento, metadados
 fixos e manifesto SHA-256 tornam o ZIP reproduzível. O destino deve ser novo
-e é aberto em modo 0600 (ou mais restrito) em POSIX, sem sobrescrever um
-arquivo existente. O empacotador recusa fontes com links simbólicos ou
+e o ZIP é preparado em diretório temporário privado, com arquivo em modo
+0600 ou mais restrito em POSIX, publicado somente após estar completo por hard link
+exclusivo, sem sobrescrever um arquivo existente. O empacotador recusa fontes com links simbólicos ou
 múltiplos hard links, inclusive pela inspeção do descritor aberto. Cada fonte tem limite de 2 MiB,
 conferido no descritor e nos bytes lidos, antes de criar o ZIP. Após a leitura,
 compara identidade, modo, links, tamanho e tempos de modificação/alteração
 do descritor e do caminho, recusando alterações detectáveis ou substituição.
+Antes de montar o ZIP e imediatamente antes de publicá-lo, compara novamente
+a identidade e os metadados de cada fonte com os valores coletados na leitura.
+Se detectar mudança em uma fonte já lida, recusa a publicação e limpa o temporário.
 Não é uma captura atômica de todos os arquivos; não edite o checkout durante
-o empacotamento. Se a gravação
-falhar, o script tenta remover somente o arquivo recém-criado, desde que
-continue com a mesma identidade; falhas do sistema de arquivos podem
-impedir a limpeza. Use
+o empacotamento. Se a gravação falhar antes da publicação, o destino é
+preservado e o diretório temporário é limpo em saídas normais. Falhas de
+limpeza ou interrupções abruptas podem deixar temporários. A publicação
+requer suporte a hard links no mesmo sistema de arquivos e não garante
+durabilidade após queda de energia. Use
 checkout e diretório de destino confiáveis; esta checagem não é um sandbox
 contra mudanças adversariais no caminho. No Windows, as ACLs dependem do
 ambiente.
