@@ -44,3 +44,9 @@ Nunca inserir segredo real em exemplos. Para produção: rotação de chaves, re
 - [ ] Há teste automatizado quando o módulo comporta execução reproduzível.
 - [ ] Exemplos não contêm credenciais ou dados reais.
 - [ ] A branch pode ser revisada antes de qualquer merge na principal.
+
+Verificar também que `VerifiedClaim` retorna claim vazia e falso após a expiração (inclusive no limite e com data zero), mesmo em contexto anteriormente autenticado; uma claim válida continua acessível. A leitura não implementa revogação nem interrompe operações já iniciadas.
+
+### Limite de correlação local
+
+`go test -run TestTokenFingerprintBoundsRawInput -v .` verifica o limite bruto de 8 KiB, incluindo preenchimento ASCII e Unicode. O hash não representa uma autenticação.

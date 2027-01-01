@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-Emissão e verificação de JWT HS256 para estudo. O comando `go run . --demo` exercita o middleware em memória com credenciais fictícias e mostra apenas os códigos HTTP observados. main.go implementa a emissão e a validação, compartilhando a política de identificador sem controles de apresentação entre a emissão, JWT e claims em memória. authorization.go interpreta o cabeçalho HTTP e middleware.go disponibiliza o resultado verificado ao handler.
+Emissão e verificação de JWT HS256 para estudo. O comando `go run . --demo` exercita o middleware em memória com credenciais fictícias e mostra apenas os códigos HTTP observados. main.go implementa a emissão e a validação, compartilhando a política de identificador sem controles de apresentação entre a emissão, JWT e claims em memória. authorization.go interpreta o cabeçalho HTTP e middleware.go disponibiliza o resultado verificado ao handler, sem retornar uma claim já expirada quando o contexto foi retido.
 
 **Tecnologias identificadas** · Go.
 

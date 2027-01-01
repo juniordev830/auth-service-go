@@ -132,6 +132,38 @@ class CandidateTest(unittest.TestCase):
                 self.assertFalse(output.exists())
                 self.assertEqual(source.read_bytes(), b"other")
 
+    def test_source_changed_after_read_before_publish(self):
+        for stage in ("later-source", "zip-write"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source, second = root / "README.md", root / "go.mod"
+                source.write_bytes(b"first")
+                second.write_bytes(b"second")
+                output = root / "candidate.zip"
+                original_open = os.open
+                original_write = ZipFile.writestr
+
+                def change():
+                    source.write_bytes(b"changed after first source was read")
+
+                def observe_open(path, *args, **kwargs):
+                    if stage == "later-source" and Path(path) == second:
+                        change()
+                    return original_open(path, *args, **kwargs)
+
+                def observe_write(archive, *args, **kwargs):
+                    if stage == "zip-write":
+                        change()
+                    return original_write(archive, *args, **kwargs)
+
+                with patch("package_candidate.ROOT", root), patch("package_candidate.FILES", ("README.md", "go.mod")):
+                    with patch("package_candidate.os.open", side_effect=observe_open), patch("package_candidate.ZipFile.writestr", new=observe_write):
+                        with self.assertRaisesRegex(ValueError, "source changed"):
+                            build(output)
+                self.assertFalse(output.exists())
+                self.assertEqual(source.read_bytes(), b"changed after first source was read")
+                self.assertEqual(set(root.iterdir()), {source, second})
+
     def test_failed_archive_write_does_not_leave_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -143,6 +175,40 @@ class CandidateTest(unittest.TestCase):
                     build(output)
             self.assertFalse(output.exists())
             self.assertEqual(previous.read_bytes(), b"previous fixture")
+
+    def test_publish_only_complete_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            original = ZipFile.writestr
+
+            def observe(archive, *args, **kwargs):
+                self.assertFalse(output.exists(), "partial archive was visible")
+                return original(archive, *args, **kwargs)
+
+            with patch("package_candidate.ZipFile.writestr", new=observe):
+                digest = build(output)
+            self.assertEqual(sha256(output.read_bytes()).hexdigest(), digest)
+            self.assertEqual(set(root.iterdir()), {output})
+            with ZipFile(output) as archive:
+                self.assertIsNone(archive.testzip())
+
+    def test_concurrent_destination_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            original = ZipFile.writestr
+
+            def concurrent(archive, *args, **kwargs):
+                if not output.exists():
+                    output.write_bytes(b"other candidate")
+                return original(archive, *args, **kwargs)
+
+            with patch("package_candidate.ZipFile.writestr", new=concurrent):
+                with self.assertRaises(FileExistsError):
+                    build(output)
+            self.assertEqual(output.read_bytes(), b"other candidate")
+            self.assertEqual(set(root.iterdir()), {output})
 
     def test_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:

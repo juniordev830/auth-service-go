@@ -94,21 +94,23 @@ func GenerateToken(userID string, role string) (TokenClaim, error) {
 	return TokenClaim{UserID: userID, Role: role, ExpiresAt: time.Now().UTC().Add(jwtLifetime)}, nil
 }
 
-// GenerateJWT creates a compact HS256 JWT. Callers must supply a secret from a
-// secret manager or environment variable; never commit production secrets.
-// TokenFingerprint creates a stable, non-reversible identifier for log correlation.
+// TokenFingerprint creates a SHA-256 identifier for local log correlation.
+// Bound raw input before trimming so padding cannot evade the byte limit.
+// This is not verification, anonymization or protection for low-entropy inputs.
 func TokenFingerprint(token string) (string, error) {
+	if len(token) > maximumTokenBytes {
+		return "", errors.New("JWT exceeds maximum allowed size")
+	}
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return "", errors.New("token cannot be empty")
-	}
-	if len([]byte(token)) > maximumTokenBytes {
-		return "", errors.New("JWT exceeds maximum allowed size")
 	}
 	digest := sha256.Sum256([]byte(token))
 	return base64.RawURLEncoding.EncodeToString(digest[:]), nil
 }
 
+// GenerateJWT creates a compact HS256 JWT. Callers must supply a secret from a
+// secret manager or environment variable; never commit production secrets.
 func GenerateJWT(userID, role, secret string) (string, error) {
 	if err := validateSecret(secret); err != nil {
 		return "", err

@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 import stat
+import tempfile
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
@@ -24,8 +25,20 @@ def source_identity(info):
             info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+def verify_sources(identities):
+    """Reject detectable cross-file changes; this is not an atomic snapshot."""
+    for name, expected in identities.items():
+        path = ROOT / name
+        try:
+            if path.resolve() != path or source_identity(path.lstat()) != expected:
+                raise ValueError("candidate source changed during packaging")
+        except OSError as exc:
+            raise ValueError("candidate source changed during packaging") from exc
+
+
 def build(destination):
     entries = {}
+    identities = {}
     for name in FILES:
         path = ROOT / name
         if not path.is_file() or path.resolve() != path:
@@ -54,17 +67,20 @@ def build(destination):
                     or source_identity(after) != source_identity(named)):
                 raise ValueError("candidate source changed during read")
             entries[name] = data
+            identities[name] = source_identity(after)
+    verify_sources(identities)
     entries["MANIFEST.json"] = (json.dumps({
         "version": "0.1.1", "status": "internal-educational-source-candidate",
         "sha256": {name: sha256(data).hexdigest() for name, data in entries.items()},
     }, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    # Request private POSIX permissions from creation, without rewriting an
-    # existing archive or following an existing destination symlink.
-    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-    created = None
-    try:
-        with os.fdopen(os.open(destination, flags, 0o600), "w+b") as output:
-            created = os.fstat(output.fileno())
+    # The final name must never expose partially written bytes. Stage in a
+    # private sibling directory, then publish the completed archive exclusively.
+    # A trusted destination parent and hard-link support are required.
+    destination = Path(destination)
+    with tempfile.TemporaryDirectory(prefix=".auth-candidate-", dir=destination.parent) as temporary:
+        staged = Path(temporary) / "candidate.zip"
+        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(staged, flags, 0o600), "w+b") as output:
             with ZipFile(output, "w") as archive:
                 for name, data in sorted(entries.items()):
                     info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
@@ -73,17 +89,9 @@ def build(destination):
                     archive.writestr(info, data)
             output.seek(0)
             digest = sha256(output.read()).hexdigest()
-        return digest
-    except BaseException:
-        # Never remove an existing archive or a different file that has
-        # replaced our output. Destination directory must be trusted.
-        if created is not None:
-            try:
-                if os.path.samestat(created, Path(destination).lstat()):
-                    Path(destination).unlink()
-            except OSError:
-                pass
-        raise
+        verify_sources(identities)
+        os.link(staged, destination)
+    return digest
 
 
 if __name__ == "__main__":

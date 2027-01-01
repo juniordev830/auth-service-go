@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 )
 
 // verifiedClaimKey is private so callers cannot inject an arbitrary claim via
@@ -11,13 +12,17 @@ import (
 type verifiedClaimKey struct{}
 
 // VerifiedClaim returns a JWT claim previously verified by the middleware.
-// A false result means authentication was not performed on this request.
+// A false result means no verified, unexpired claim is present. This check
+// does not reverify a signature or provide revocation.
 func VerifiedClaim(ctx context.Context) (TokenClaim, bool) {
 	if ctx == nil {
 		return TokenClaim{}, false
 	}
 	claim, ok := ctx.Value(verifiedClaimKey{}).(TokenClaim)
-	return claim, ok
+	if !ok || !claim.ExpiresAt.After(time.Now()) {
+		return TokenClaim{}, false
+	}
+	return claim, true
 }
 
 // NewBearerMiddleware protects an HTTP handler with HS256 Bearer verification.

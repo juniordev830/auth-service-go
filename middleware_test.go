@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const middlewareTestSecret = "0123456789abcdef0123456789abcdef"
@@ -201,5 +202,34 @@ func TestAuthenticatedCacheDefaultOverHTTP(t *testing.T) {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusNoContent || response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("authenticated HTTP response lacked conservative defaults")
+	}
+}
+
+// A retained context must not expose an expired identity as currently verified.
+func TestVerifiedClaimRejectsExpiredContext(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name  string
+		claim TokenClaim
+		want  bool
+	}{
+		{"valid", TokenClaim{UserID: "demo-user", Role: "admin", ExpiresAt: now.Add(time.Hour)}, true},
+		{"expired", TokenClaim{UserID: "demo-user", Role: "admin", ExpiresAt: now.Add(-time.Second)}, false},
+		{"expiry boundary", TokenClaim{UserID: "demo-user", Role: "admin", ExpiresAt: now}, false},
+		{"zero expiry", TokenClaim{UserID: "demo-user", Role: "admin"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.WithValue(context.Background(), verifiedClaimKey{}, tc.claim)
+			claim, ok := VerifiedClaim(ctx)
+			if ok != tc.want {
+				t.Fatalf("verified status = %v, expected %v", ok, tc.want)
+			}
+			if !ok && claim != (TokenClaim{}) {
+				t.Fatal("invalid claim must not be returned")
+			}
+			if ok && claim != tc.claim {
+				t.Fatal("valid claim was changed")
+			}
+		})
 	}
 }
